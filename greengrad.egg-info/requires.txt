@@ -1,0 +1,17 @@
+
+[all]
+psutil>=5.9
+pynvml>=11.5
+
+[dev]
+pytest>=8.0
+ruff>=0.5
+black>=24.0
+mypy>=1.10
+pre-commit>=3.6
+
+[gpu]
+pynvml>=11.5
+
+[system]
+psutil>=5.9
