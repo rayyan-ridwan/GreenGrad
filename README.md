@@ -9,105 +9,187 @@ and generate simple reports so teams can reduce energy waste while iterating.
 Modern model training can be resource intensive. GreenGrad provides a lightweight
 foundation to:
 
-- Track CPU/RAM/GPU-related metrics during training
-- Flag budget violations (for example, max power limits)
-- Produce quick markdown reports to review training efficiency
+- Track CPU, RAM, GPU power, and GPU utilization during training
+- Enforce sustainability policies (power budgets, utilization thresholds, etc.)
+- Produce readable markdown reports with actionable recommendations
 
-## Project Status
+## Features
 
-GreenGrad is in early development. The current version establishes core
-building blocks for:
+- **Resource Tracking** — `ResourceTracker` collects typed `ResourceSnapshot` objects per step with rolling averages
+- **Built-in Providers** — `SystemMetricsProvider` (psutil), `GPUMetricsProvider` (pynvml), `CombinedMetricsProvider`, and `create_default_provider()` for auto-detection
+- **Policy System** — `ThresholdPolicy` for single metrics, `CompositePolicy` for AND/OR composition, severity levels (INFO/WARNING/CRITICAL), structured `Violation` objects
+- **Reporting** — `generate_markdown_report()` with summaries, violation breakdowns, and smart recommendations
+- **Trainer** — `SustainableTrainer` runs loops, checks policies each step, supports violation callbacks, returns structured `TrainingResult`
+- **CLI** — `greengrad run --steps 10 --max-power 250` for quick experiments
+- **Zero required deps** — Core uses only stdlib; psutil/pynvml are optional extras
 
-- Resource metric snapshots
-- Policy checks (for sustainability budgets)
-- Basic reporting utilities
-- A minimal trainer loop abstraction
+## Installation
+
+```bash
+# Core only (stdlib, mock providers)
+pip install greengrad
+
+# With CPU/RAM monitoring
+pip install greengrad[system]
+
+# With NVIDIA GPU monitoring
+pip install greengrad[gpu]
+
+# Everything
+pip install greengrad[all]
+
+# Development
+pip install -e ".[dev,all]"
+```
+
+Requires Python 3.10+.
+
+## Quick Start
+
+```python
+from greengrad import (
+    ResourceTracker,
+    EnergyBudgetPolicy,
+    SustainableTrainer,
+    generate_markdown_report,
+    create_default_provider,
+)
+
+# Use auto-detected provider (psutil + pynvml if available)
+provider = create_default_provider()
+
+tracker = ResourceTracker(metrics_provider=provider)
+policy = EnergyBudgetPolicy(max_power_watts=250.0)
+trainer = SustainableTrainer(tracker=tracker, policy=policy)
+
+def train_step(step, snapshot):
+    # Your actual training logic here
+    return {"step": step, "loss": 1.0}
+
+result = trainer.run(steps=5, step_fn=train_step)
+
+print(f"Passed: {result.passed}")
+print(f"Violations: {len(result.violations)}")
+
+# Generate a markdown report
+report = generate_markdown_report(tracker.snapshots, result.policy_results)
+print(report)
+```
+
+## Using Built-in Providers
+
+```python
+from greengrad import SystemMetricsProvider, GPUMetricsProvider, CombinedMetricsProvider
+
+# CPU + RAM only
+provider = SystemMetricsProvider(interval=0.1)
+
+# GPU only (NVIDIA)
+provider = GPUMetricsProvider(device_index=0)
+
+# Both, with graceful fallback
+provider = CombinedMetricsProvider(enable_gpu=True)
+```
+
+## Advanced Policies
+
+```python
+from greengrad import (
+    ThresholdPolicy,
+    CompositePolicy,
+    Severity,
+    EnergyBudgetPolicy,
+)
+
+# Individual thresholds
+cpu_policy = ThresholdPolicy(
+    name="cpu",
+    metric="cpu_percent",
+    max_value=90.0,
+    severity=Severity.WARNING,
+)
+
+ram_policy = ThresholdPolicy(
+    name="ram",
+    metric="ram_percent",
+    max_value=85.0,
+    severity=Severity.CRITICAL,
+)
+
+# Combine with AND logic (all must pass)
+policy = CompositePolicy(
+    name="resource_budget",
+    policies=[cpu_policy, ram_policy, EnergyBudgetPolicy(max_power_watts=300)],
+    require_all=True,
+)
+```
+
+## CLI Usage
+
+```bash
+# Run 10 steps with 250W power budget, output markdown report
+greengrad run --steps 10 --max-power 250 --output markdown
+
+# Save report to file
+greengrad run --steps 20 --report-file report.md
+
+# Generate report from saved JSON
+greengrad report run_data.json --output markdown
+```
 
 ## Repository Structure
 
 ```text
 GreenGrad/
 ├── greengrad/
-│   ├── __init__.py
-│   ├── policy.py
-│   ├── report.py
-│   ├── tracker.py
-│   └── trainer.py
+│   ├── __init__.py       # Public API
+│   ├── cli.py            # Command-line interface
+│   ├── policy.py         # Policy system
+│   ├── providers.py      # Metric providers
+│   ├── report.py         # Markdown reports
+│   ├── tracker.py        # ResourceTracker, ResourceSnapshot
+│   └── trainer.py        # SustainableTrainer, TrainingResult
 ├── tests/
-│   ├── test_policy.py
-│   ├── test_report.py
-│   ├── test_tracker.py
-│   └── test_trainer.py
-├── notebook_examples/
-│   └── README.md
-├── requirements.txt
+│   ├── test_*.py         # 40+ unit tests (mocked providers)
+├── examples/
+│   └── basic_example.py  # Runnable example
+├── .github/workflows/    # CI (pytest, ruff, black, mypy, build)
+├── CONTRIBUTING.md       # Contributor guide
+├── CHANGELOG.md          # Version history
+├── LICENSE               # MIT
+├── pyproject.toml        # Packaging & tool config
 └── README.md
 ```
 
-## Quick Start
-
-### 1) Create and activate a virtual environment
+## Running Tests
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate  # Windows: .venv\Scripts\activate
-```
+# All tests
+python -m pytest tests/ -v
 
-### 2) Install dependencies
-
-```bash
-pip install -r requirements.txt
-```
-
-### 3) Run tests
-
-```bash
+# Or with unittest
 python -m unittest discover -s tests -p "test*.py"
 ```
 
-## Example Usage
-
-```python
-from greengrad import ResourceTracker, EnergyBudgetPolicy, SustainableTrainer
-
-def metrics_provider():
-    return {
-        "cpu_percent": 42.0,
-        "ram_percent": 58.0,
-        "gpu_power_watts": 210.0,
-        "gpu_utilization_percent": 77.5,
-    }
-
-tracker = ResourceTracker(metrics_provider=metrics_provider)
-policy = EnergyBudgetPolicy(max_power_watts=220.0)
-trainer = SustainableTrainer(tracker=tracker, policy=policy)
-
-def train_step(step, snapshot):
-    # place your model training step logic here
-    return {"step": step, "power": snapshot.gpu_power_watts}
-
-results = trainer.run(steps=3, step_fn=train_step)
-print(results)
-```
-
-## Development Roadmap
-
-- [x] Define initial project structure
-- [x] Implement core tracking/policy/report modules
-- [x] Add baseline unit tests
-- [ ] Add optional integrations for PyTorch and TensorFlow
-- [ ] Add richer visualization and experiment comparison dashboards
-- [ ] Add CLI and config-driven execution mode
-
 ## Contributing
 
-Contributions are welcome. For now:
+See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines on:
+- Development setup
+- Code style (ruff, black, mypy)
+- Adding providers or policies
+- Testing practices
 
-1. Open an issue describing your idea/bug.
-2. Add focused changes with tests.
-3. Keep the sustainability focus in mind: optimize both model quality and
-   resource impact.
+## Roadmap
 
----
+- [x] Core tracking, policy, reporting, trainer
+- [x] Built-in providers (psutil, pynvml)
+- [x] CLI with run/report commands
+- [x] Full test suite + CI
+- [ ] PyTorch/TensorFlow integration helpers
+- [ ] Experiment comparison & visualization
+- [ ] Config-driven runs (YAML/JSON)
+- [ ] Prometheus/Grafana exporters
 
-Built for greener machine learning workflows.
+## License
+
+MIT — see [LICENSE](LICENSE).
