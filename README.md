@@ -1,27 +1,27 @@
 # 🌱 GreenGrad
 
-GreenGrad is an energy-aware training helper for machine learning projects.  
-It helps you monitor training resource usage, apply sustainability policies,
-and generate simple reports so teams can reduce energy waste while iterating.
+[![PyPI version](https://img.shields.io/pypi/v/greengrad.svg)](https://pypi.org/project/greengrad/)
+[![Python Versions](https://img.shields.io/pypi/pyversions/greengrad.svg)](https://pypi.org/project/greengrad/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Tests](https://img.shields.io/badge/tests-40+-brightgreen.svg)]()
+
+**An energy-aware training helper for machine learning projects.**
+
+GreenGrad helps you monitor training resource usage, apply sustainability policies, and generate simple reports so teams can reduce energy waste while iterating.
 
 ## Why GreenGrad?
 
-Modern model training can be resource intensive. GreenGrad provides a lightweight
-foundation to:
+Modern model training is highly resource-intensive. GreenGrad provides a lightweight, zero-dependency foundation to track metrics, enforce budgets, and report on sustainability without slowing down your training loop.
 
-- Track CPU, RAM, GPU power, and GPU utilization during training
-- Enforce sustainability policies (power budgets, utilization thresholds, etc.)
-- Produce readable markdown reports with actionable recommendations
+## Key Features
 
-## Features
-
-- **Resource Tracking** — `ResourceTracker` collects typed `ResourceSnapshot` objects per step with rolling averages
-- **Built-in Providers** — `SystemMetricsProvider` (psutil), `GPUMetricsProvider` (pynvml), `CombinedMetricsProvider`, and `create_default_provider()` for auto-detection
-- **Policy System** — `ThresholdPolicy` for single metrics, `CompositePolicy` for AND/OR composition, severity levels (INFO/WARNING/CRITICAL), structured `Violation` objects
-- **Reporting** — `generate_markdown_report()` with summaries, violation breakdowns, and smart recommendations
-- **Trainer** — `SustainableTrainer` runs loops, checks policies each step, supports violation callbacks, returns structured `TrainingResult`
-- **CLI** — `greengrad run --steps 10 --max-power 250` for quick experiments
-- **Zero required deps** — Core uses only stdlib; psutil/pynvml are optional extras
+* **Resource Tracking**: `ResourceTracker` collects typed `ResourceSnapshot` objects per step with rolling averages.
+* **Built-in Providers**: Includes `SystemMetricsProvider` (psutil), `GPUMetricsProvider` (pynvml), `CombinedMetricsProvider`, and `create_default_provider()` for auto-detection.
+* **Policy System**: `ThresholdPolicy` for single metrics, `CompositePolicy` for AND/OR composition, severity levels (INFO/WARNING/CRITICAL), and structured `Violation` objects.
+* **Reporting**: `generate_markdown_report()` creates readable summaries, violation breakdowns, and smart recommendations.
+* **Trainer**: `SustainableTrainer` runs loops, checks policies each step, supports violation callbacks, and returns structured `TrainingResult` objects.
+* **CLI**: Run quick experiments directly from the terminal (e.g., `greengrad run --steps 10 --max-power 250`).
+* **Zero Required Dependencies**: The core uses only the standard library. `psutil` and `pynvml` are optional extras.
 
 ## Installation
 
@@ -42,7 +42,7 @@ pip install greengrad[all]
 pip install -e ".[dev,all]"
 ```
 
-Requires Python 3.10+.
+*Requires Python 3.10+.*
 
 ## Quick Start
 
@@ -150,7 +150,7 @@ GreenGrad/
 │   ├── tracker.py        # ResourceTracker, ResourceSnapshot
 │   └── trainer.py        # SustainableTrainer, TrainingResult
 ├── tests/
-│   ├── test_*.py         # 40+ unit tests (mocked providers)
+│   └── test_*.py         # 40+ unit tests (mocked providers)
 ├── examples/
 │   └── basic_example.py  # Runnable example
 ├── .github/workflows/    # CI (pytest, ruff, black, mypy, build)
@@ -174,10 +174,10 @@ python -m unittest discover -s tests -p "test*.py"
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines on:
-- Development setup
-- Code style (ruff, black, mypy)
-- Adding providers or policies
-- Testing practices
+* Development setup
+* Code style (ruff, black, mypy)
+* Adding providers or policies
+* Testing practices
 
 ## Roadmap
 
@@ -192,4 +192,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines on:
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE) for details.
