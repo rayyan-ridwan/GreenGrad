@@ -35,8 +35,8 @@ class ResourceTracker:
         metrics = self._metrics_provider()
         snapshot = ResourceSnapshot(
             step=step,
-            cpu_percent=float(metrics["cpu_percent"]),
-            ram_percent=float(metrics["ram_percent"]),
+            cpu_percent=self._required_float(metrics["cpu_percent"], "cpu_percent"),
+            ram_percent=self._required_float(metrics["ram_percent"], "ram_percent"),
             gpu_power_watts=self._optional_float(metrics.get("gpu_power_watts")),
             gpu_utilization_percent=self._optional_float(
                 metrics.get("gpu_utilization_percent")
@@ -66,4 +66,10 @@ class ResourceTracker:
     def _optional_float(value: float | None) -> float | None:
         if value is None:
             return None
+        return float(value)
+
+    @staticmethod
+    def _required_float(value: float | None, field_name: str) -> float:
+        if value is None:
+            raise ValueError(f"{field_name} cannot be None")
         return float(value)
