@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import platform
-from typing import Optional
+from typing import Any, Optional, Protocol
 
 
-class MetricProvider:
+class MetricProvider(Protocol):
     """Base protocol for metric providers."""
 
     def __call__(self) -> dict[str, Optional[float]]:
@@ -25,7 +25,7 @@ class SystemMetricsProvider:
         self._psutil = self._import_psutil()
 
     @staticmethod
-    def _import_psutil():
+    def _import_psutil() -> Any:
         try:
             import psutil
             return psutil
@@ -61,7 +61,7 @@ class GPUMetricsProvider:
         self._init_nvml()
 
     @staticmethod
-    def _import_pynvml():
+    def _import_pynvml() -> Any:
         try:
             import pynvml
             return pynvml
@@ -172,7 +172,7 @@ def is_gpu_available() -> bool:
     try:
         import pynvml
         pynvml.nvmlInit()
-        count = pynvml.nvmlDeviceGetCount()
+        count = int(pynvml.nvmlDeviceGetCount())
         pynvml.nvmlShutdown()
         return count > 0
     except Exception:
@@ -184,7 +184,7 @@ def get_gpu_count() -> int:
     try:
         import pynvml
         pynvml.nvmlInit()
-        count = pynvml.nvmlDeviceGetCount()
+        count = int(pynvml.nvmlDeviceGetCount())
         pynvml.nvmlShutdown()
         return count
     except Exception:

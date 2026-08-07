@@ -1,5 +1,7 @@
 """GreenGrad core package."""
 
+from typing import Callable
+
 from .policy import (
     BasePolicy,
     CompositePolicy,
@@ -46,6 +48,7 @@ __all__ = [
 ]
 
 # Optional: expose CLI main for programmatic use
+cli_main: Callable[[], int] | None
 try:
     from .cli import main as cli_main
 except ImportError:

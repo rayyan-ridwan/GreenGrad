@@ -72,31 +72,7 @@ class SustainableTrainer:
             outputs.append(step_fn(step, snapshot))
 
             if self._policy is not None:
-                # Support both new Policy interface and legacy EnergyBudgetPolicy
-                if hasattr(self._policy, "check"):
-                    result = self._policy.check(snapshot)
-                else:
-                    # Legacy EnergyBudgetPolicy
-                    result = self._policy.check(snapshot) if hasattr(self._policy, "check") else None
-                    if result is None:
-                        within = self._policy.is_within_budget(snapshot)
-                        from .policy import PolicyResult, Severity, Violation
-                        if not within:
-                            result = PolicyResult(
-                                passed=False,
-                                violations=[
-                                    Violation(
-                                        policy_name="energy_budget",
-                                        metric_name="gpu_power_watts",
-                                        threshold=self._policy.max_power_watts,
-                                        actual_value=snapshot.gpu_power_watts or 0,
-                                        severity=Severity.CRITICAL,
-                                        message=f"GPU power ({snapshot.gpu_power_watts:.1f}W) exceeds budget ({self._policy.max_power_watts:.1f}W)",
-                                    )
-                                ],
-                            )
-                        else:
-                            result = PolicyResult(passed=True, violations=[])
+                result = self._policy.check(snapshot)
                 policy_results.append(result)
 
                 if not result.passed and on_violation:
