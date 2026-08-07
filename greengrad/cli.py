@@ -10,10 +10,11 @@ from . import (
     CombinedMetricsProvider,
     EnergyBudgetPolicy,
     ResourceTracker,
+    ResourceSnapshot,
     SustainableTrainer,
-    create_default_provider,
     generate_markdown_report,
 )
+from .providers import MetricProvider
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -52,6 +53,7 @@ def build_parser() -> argparse.ArgumentParser:
 def cmd_run(args: argparse.Namespace) -> int:
     """Run a training loop with resource monitoring."""
     # Create provider
+    provider: MetricProvider
     try:
         provider = CombinedMetricsProvider(enable_gpu=not args.no_gpu)
     except Exception as e:
@@ -64,7 +66,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     policy = EnergyBudgetPolicy(max_power_watts=args.max_power)
     trainer = SustainableTrainer(tracker=tracker, policy=policy)
 
-    def step_fn(step: int, snapshot):
+    def step_fn(step: int, snapshot: ResourceSnapshot) -> dict[str, float | int | None]:
         return {
             "step": step,
             "cpu_percent": snapshot.cpu_percent,
