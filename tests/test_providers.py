@@ -1,13 +1,13 @@
 import unittest
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
 
 from greengrad import (
-    SystemMetricsProvider,
-    GPUMetricsProvider,
     CombinedMetricsProvider,
+    GPUMetricsProvider,
+    SystemMetricsProvider,
     create_default_provider,
-    is_gpu_available,
     get_gpu_count,
+    is_gpu_available,
 )
 from greengrad.providers import _StubProvider
 
@@ -36,17 +36,15 @@ class TestSystemMetricsProvider(unittest.TestCase):
 
 
 class TestGPUMetricsProvider(unittest.TestCase):
-    @patch("pynvml.nvmlDeviceGetPowerUsage")
-    @patch("pynvml.nvmlDeviceGetUtilizationRates")
-    @patch("pynvml.nvmlDeviceGetHandleByIndex")
-    @patch("pynvml.nvmlInit")
-    def test_collects_power_and_util(
-        self, mock_init, mock_get_handle, mock_util_rates, mock_power
-    ):
-        mock_power.return_value = 150000  # mW
+    @patch.object(GPUMetricsProvider, "_import_pynvml")
+    def test_collects_power_and_util(self, mock_import_pynvml):
+        mock_pynvml = MagicMock()
+        mock_pynvml.nvmlDeviceGetHandleByIndex.return_value = MagicMock()
+        mock_pynvml.nvmlDeviceGetPowerUsage.return_value = 150000  # mW
         mock_util = MagicMock()
         mock_util.gpu = 75
-        mock_util_rates.return_value = mock_util
+        mock_pynvml.nvmlDeviceGetUtilizationRates.return_value = mock_util
+        mock_import_pynvml.return_value = mock_pynvml
 
         provider = GPUMetricsProvider(device_index=0)
         metrics = provider()
@@ -155,18 +153,19 @@ class TestStubProvider(unittest.TestCase):
 
 
 class TestGPUAvailability(unittest.TestCase):
-    @patch("pynvml.nvmlDeviceGetCount")
-    @patch("pynvml.nvmlInit")
-    @patch("pynvml.nvmlShutdown")
-    def test_is_gpu_available_true(self, mock_shutdown, mock_init, mock_count):
-        mock_count.return_value = 2
-        self.assertTrue(is_gpu_available())
-        self.assertEqual(get_gpu_count(), 2)
+    def test_is_gpu_available_true(self):
+        mock_pynvml = MagicMock()
+        mock_pynvml.nvmlDeviceGetCount.return_value = 2
+        with patch.dict("sys.modules", {"pynvml": mock_pynvml}):
+            self.assertTrue(is_gpu_available())
+            self.assertEqual(get_gpu_count(), 2)
 
-    @patch("pynvml.nvmlInit", side_effect=ImportError)
-    def test_is_gpu_available_false(self, mock_init):
-        self.assertFalse(is_gpu_available())
-        self.assertEqual(get_gpu_count(), 0)
+    def test_is_gpu_available_false(self):
+        mock_pynvml = MagicMock()
+        mock_pynvml.nvmlInit.side_effect = ImportError
+        with patch.dict("sys.modules", {"pynvml": mock_pynvml}):
+            self.assertFalse(is_gpu_available())
+            self.assertEqual(get_gpu_count(), 0)
 
 
 if __name__ == "__main__":
