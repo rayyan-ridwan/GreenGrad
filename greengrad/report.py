@@ -60,6 +60,24 @@ def generate_markdown_report(
     else:
         lines.append(f"- Average GPU utilization: **{avg_gpu_util:.2f}%**")
 
+    total_energy_joules = sum(s.energy_joules for s in snapshots if getattr(s, 'energy_joules', None) is not None)
+    total_energy_wh = total_energy_joules / 3600.0 if total_energy_joules > 0 else 0.0
+    
+    provenance = "unavailable"
+    if any(s.gpu_power_watts is not None for s in snapshots):
+        if any(getattr(s, 'power_is_estimated', False) for s in snapshots):
+            provenance = "estimated"
+        else:
+            provenance = "measured"
+
+    lines.append("")
+    lines.append("## Energy")
+    lines.append(f"- Power provenance: **{provenance}**")
+    if total_energy_joules > 0:
+        lines.append(f"- Total Energy: **{total_energy_joules:.2f} J** ({total_energy_wh:.4f} Wh)")
+    else:
+        lines.append("- Total Energy: **N/A**")
+
     # Policy violations section
     if policy_results:
         lines.extend(_format_violations_section(policy_results))

@@ -75,7 +75,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             "gpu_utilization_percent": snapshot.gpu_utilization_percent,
         }
 
-    print(f"Running {args.steps} steps with power budget {args.max_power}W...")
+    print(f"Running {args.steps} steps with power budget {args.max_power}W...", file=sys.stderr)
     result = trainer.run(steps=args.steps, step_fn=step_fn)
 
     # Output
@@ -113,16 +113,16 @@ def cmd_report(args: argparse.Namespace) -> int:
         print(f"Error reading {args.input_file}: {e}", file=sys.stderr)
         return 1
 
-    # Reconstruct snapshots
-    from .tracker import ResourceSnapshot
-    snapshots = [ResourceSnapshot(**s) for s in data.get("snapshots", [])]
+    try:
+        # Reconstruct result
+        from .trainer import TrainingResult
+        result = TrainingResult.from_dict(data)
+        snapshots = result.snapshots
+        policy_results = result.policy_results
+    except (KeyError, ValueError, TypeError, AttributeError) as e:
+        print(f"Error parsing data from {args.input_file}: {e}", file=sys.stderr)
+        return 1
 
-    # Reconstruct policy results
-    from .policy import PolicyResult, Severity, Violation
-    policy_results = []
-    for pr in data.get("policy_results", []):
-        violations = [Violation(**v) for v in pr.get("violations", [])]
-        policy_results.append(PolicyResult(passed=pr["passed"], violations=violations))
 
     report = generate_markdown_report(snapshots, policy_results)
 

@@ -9,6 +9,7 @@ from .policy import (
     PolicyResult,
     Severity,
     ThresholdPolicy,
+    RollingAveragePolicy,
     Violation,
 )
 from .providers import (
@@ -35,6 +36,7 @@ __all__ = [
     "Severity",
     "SystemMetricsProvider",
     "ThresholdPolicy",
+    "RollingAveragePolicy",
     "TrainingResult",
     "Violation",
     "create_default_provider",

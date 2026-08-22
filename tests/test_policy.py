@@ -112,7 +112,7 @@ class TestCompositePolicy(unittest.TestCase):
         snapshot = ResourceSnapshot(step=1, cpu_percent=50.0, ram_percent=90.0)
         result = policy.check(snapshot)
         self.assertTrue(result.passed)
-        self.assertEqual(len(result.violations), 1)
+        self.assertEqual(len(result.violations), 0)
 
 
 class TestPolicyResult(unittest.TestCase):

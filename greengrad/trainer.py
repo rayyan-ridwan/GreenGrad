@@ -35,12 +35,26 @@ class TrainingResult:
         return {
             "steps": self.steps,
             "outputs": self.outputs,
-            "snapshots_count": len(self.snapshots),
-            "passed": self.passed,
-            "has_critical_violations": self.has_critical_violations,
-            "has_warnings": self.has_warnings,
+            "snapshots": [s.to_dict() for s in self.snapshots],
+            "policy_results": [p.to_dict() for p in self.policy_results],
             "violations": self.violations,
         }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "TrainingResult":
+        from .policy import PolicyResult
+        
+        # enforce required fields
+        if "steps" not in data or "outputs" not in data or "snapshots" not in data:
+            raise ValueError("Missing required fields in TrainingResult")
+            
+        return cls(
+            steps=data["steps"],
+            outputs=data["outputs"],
+            snapshots=[ResourceSnapshot.from_dict(s) for s in data["snapshots"]],
+            policy_results=[PolicyResult.from_dict(p) for p in data.get("policy_results", [])],
+            violations=data.get("violations", [])
+        )
 
 
 class SustainableTrainer:
@@ -62,6 +76,9 @@ class SustainableTrainer:
     ) -> TrainingResult:
         if steps <= 0:
             raise ValueError("steps must be greater than zero")
+
+        if self._policy is not None and hasattr(self._policy, "reset"):
+            self._policy.reset()
 
         outputs: list[Any] = []
         policy_results: list[PolicyResult] = []

@@ -20,9 +20,12 @@ class SystemMetricsProvider:
     Requires the 'system' extra: `pip install greengrad[system]`
     """
 
-    def __init__(self, interval: float = 0.1) -> None:
+    def __init__(self, interval: Optional[float] = None, tdp_watts: Optional[float] = None) -> None:
+        self.tdp_watts = tdp_watts
         self._interval = interval
         self._psutil = self._import_psutil()
+        if self._interval is None:
+            self._psutil.cpu_percent(interval=None)
 
     @staticmethod
     def _import_psutil() -> Any:
@@ -38,11 +41,18 @@ class SystemMetricsProvider:
     def __call__(self) -> dict[str, Optional[float]]:
         cpu = self._psutil.cpu_percent(interval=self._interval)
         mem = self._psutil.virtual_memory()
+        power = None
+        estimated = False
+        if self.tdp_watts is not None:
+            power = self.tdp_watts * (0.2 + 0.8 * (float(cpu) / 100.0))
+            estimated = True
+            
         return {
             "cpu_percent": float(cpu),
             "ram_percent": float(mem.percent),
-            "gpu_power_watts": None,
+            "gpu_power_watts": power,
             "gpu_utilization_percent": None,
+            "power_is_estimated": estimated,
         }
 
 
@@ -54,10 +64,10 @@ class GPUMetricsProvider:
     Only works on systems with NVIDIA GPUs and NVML installed.
     """
 
-    def __init__(self, device_index: int = 0) -> None:
+    def __init__(self, device_index: int | list[int] | None = None) -> None:
         self._device_index = device_index
         self._pynvml = self._import_pynvml()
-        self._handle = None
+        self._handles = []
         self._init_nvml()
 
     @staticmethod
@@ -72,12 +82,52 @@ class GPUMetricsProvider:
             ) from e
 
     def _init_nvml(self) -> None:
-        self._pynvml.nvmlInit()
-        self._handle = self._pynvml.nvmlDeviceGetHandleByIndex(self._device_index)
+        try:
+            self._pynvml.nvmlInit()
+            count = int(self._pynvml.nvmlDeviceGetCount())
+            
+            indices = []
+            if self._device_index is None:
+                indices = list(range(count))
+            elif isinstance(self._device_index, int):
+                indices = [self._device_index]
+            else:
+                indices = self._device_index
+                
+            for idx in indices:
+                if idx < count:
+                    self._handles.append(self._pynvml.nvmlDeviceGetHandleByIndex(idx))
+        except Exception:
+            self._handles = []
 
     def __call__(self) -> dict[str, Optional[float]]:
-        if self._handle is None:
+        if not self._handles:
             return {"gpu_power_watts": None, "gpu_utilization_percent": None}
+
+        total_power = 0.0
+        total_util = 0.0
+        valid_power_count = 0
+        valid_util_count = 0
+
+        for handle in self._handles:
+            try:
+                power_mw = self._pynvml.nvmlDeviceGetPowerUsage(handle)
+                total_power += float(power_mw) / 1000.0
+                valid_power_count += 1
+            except Exception:
+                pass
+                
+            try:
+                util = self._pynvml.nvmlDeviceGetUtilizationRates(handle)
+                total_util += float(util.gpu)
+                valid_util_count += 1
+            except Exception:
+                pass
+
+        return {
+            "gpu_power_watts": total_power if valid_power_count > 0 else None,
+            "gpu_utilization_percent": (total_util / valid_util_count) if valid_util_count > 0 else None,
+        }
 
         try:
             power_mw = self._pynvml.nvmlDeviceGetPowerUsage(self._handle)
@@ -107,8 +157,8 @@ class CombinedMetricsProvider:
 
     def __init__(
         self,
-        system_interval: float = 0.1,
-        gpu_device_index: int = 0,
+        system_interval: Optional[float] = None,
+        gpu_device_index: int | list[int] | None = None,
         enable_gpu: bool = True,
     ) -> None:
         self._system = SystemMetricsProvider(interval=system_interval)

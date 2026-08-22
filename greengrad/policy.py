@@ -36,6 +36,31 @@ class Violation:
     severity: Severity
     message: str
 
+    def to_dict(self) -> dict:
+        return {
+            "policy_name": self.policy_name,
+            "metric_name": self.metric_name,
+            "threshold": self.threshold,
+            "actual_value": self.actual_value,
+            "severity": self.severity.value,
+            "message": self.message,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "Violation":
+        try:
+            sev = Severity(data["severity"])
+        except ValueError:
+            sev = Severity.CRITICAL
+        return cls(
+            policy_name=data["policy_name"],
+            metric_name=data["metric_name"],
+            threshold=data["threshold"],
+            actual_value=data["actual_value"],
+            severity=sev,
+            message=data["message"],
+        )
+
 
 @dataclass(slots=True)
 class PolicyResult:
@@ -52,6 +77,19 @@ class PolicyResult:
     def has_warnings(self) -> bool:
         return any(v.severity == Severity.WARNING for v in self.violations)
 
+    def to_dict(self) -> dict:
+        return {
+            "passed": self.passed,
+            "violations": [v.to_dict() for v in self.violations],
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "PolicyResult":
+        return cls(
+            passed=data["passed"],
+            violations=[Violation.from_dict(v) for v in data.get("violations", [])]
+        )
+
 
 class BasePolicy(ABC):
     """Base class for threshold-based policies."""
@@ -61,6 +99,9 @@ class BasePolicy(ABC):
 
     @abstractmethod
     def check(self, snapshot: ResourceSnapshot) -> PolicyResult:
+        pass
+
+    def reset(self) -> None:
         pass
 
 
@@ -122,21 +163,30 @@ class CompositePolicy(BasePolicy):
     def check(self, snapshot: ResourceSnapshot) -> PolicyResult:
         all_violations: list[Violation] = []
         all_passed = True
-
-        for policy in self.policies:
-            result = policy.check(snapshot)
-            all_violations.extend(result.violations)
-            if not result.passed:
-                all_passed = False
+        
+        results = [policy.check(snapshot) for policy in self.policies]
 
         if self.require_all:
             # AND: all must pass
+            for result in results:
+                all_violations.extend(result.violations)
+                if not result.passed:
+                    all_passed = False
             passed = all_passed
         else:
             # OR: at least one must pass
-            passed = any(p.check(snapshot).passed for p in self.policies)
+            passed = any(r.passed for r in results)
+            if not passed:
+                # Only include violations if it failed overall
+                for result in results:
+                    all_violations.extend(result.violations)
 
         return PolicyResult(passed=passed, violations=all_violations)
+
+    def reset(self) -> None:
+        for policy in self.policies:
+            if hasattr(policy, "reset"):
+                policy.reset()
 
 
 @dataclass(slots=True)
@@ -158,3 +208,41 @@ class EnergyBudgetPolicy:
             max_value=self.max_power_watts,
             severity=Severity.CRITICAL,
         ).check(snapshot)
+
+
+@dataclass(slots=False)
+class RollingAveragePolicy(BasePolicy):
+    name: str
+    metric: str
+    max_value: float
+    window_size: int = 5
+    severity: Severity = Severity.CRITICAL
+    
+    def __post_init__(self):
+        self._history = []
+
+    def check(self, snapshot: ResourceSnapshot) -> PolicyResult:
+        val = getattr(snapshot, self.metric, None)
+        if val is not None:
+            self._history.append(val)
+            if len(self._history) > self.window_size:
+                self._history.pop(0)
+                
+        if len(self._history) < self.window_size or not self._history:
+            return PolicyResult(passed=True, violations=[])
+            
+        avg = sum(self._history) / len(self._history)
+        if avg > self.max_value:
+            violation = Violation(
+                policy_name=self.name,
+                metric_name=self.metric,
+                threshold=self.max_value,
+                actual_value=avg,
+                severity=self.severity,
+                message=f"Rolling avg for {self.metric} ({avg:.1f}) exceeds {self.max_value:.1f}",
+            )
+            return PolicyResult(passed=False, violations=[violation])
+        return PolicyResult(passed=True, violations=[])
+
+    def reset(self) -> None:
+        self._history.clear()
